@@ -1,108 +1,66 @@
-# zafez
+# cerif
 
-Lint-style fallback diff checks for locale identifiers, implemented in Python with zero dependencies.
+cerif is a troubleshooting aid for wildcards, listing matches for an expression and giving a reason for every near miss.
 
-Fallback diff checks for locale identifiers (python, single file, no dependencies)
+## One syntax, many dialects
 
+Bash, version control exclusions, bundlers and standard libraries share the symbols but not the semantics. Whether `*` spans folder separators, and whether dotfiles count, depends on where the pattern is evaluated. Mistakes rarely produce errors, only empty selections.
 
-## Documentation
-
-- [Usage guide](./USAGE.md): commands, flags and exit codes
-- [Design notes](./DESIGN.md): scope and the decisions behind the output format
-- [FAQ](./FAQ.md): common questions about fallback diff
-- [Changelog](./CHANGELOG.md): what changed in each release
-- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
-- [Releases](https://github.com/tahuq/zafez/releases) and [wiki](https://github.com/tahuq/zafez/wiki)
-
-## The problem
-
-Edge cases drive this project. Example one: number formatting swaps comma and period between locales. Example two: script subtags like zh-Hant matter more than region for Chinese.
-
-## Setup
+## Usage
 
 ```sh
-pip install git+https://github.com/tahuq/zafez
+cerif 'lib/**/test_*.py'
+cerif ./logs --dialect bash '**/*.gz'
+cerif 'assets/*.png' --why assets/.thumb.png
 ```
 
-Zero dependencies; requires Python 3.10 or newer.
+Without extra options it traverses where you stand, lists hits and totals them. When nothing matches, you also see the paths that came nearest.
 
-## Quick start
+## Dialects
 
-```sh
-python -m zafez sample.locale
-```
+| Name | Star crosses slash | Dotfiles |
+|---|---|---| 
+| Bash | needs the globstar option | ignored |
+| Git ignore | requires `**` | included |
+| python | double star when recursive | skipped |
+| node | double star | configurable |
 
-From code:
+## Explaining a rejection
 
-```python
-from main import run
+Asking why aligns the two piece by piece and halts where they diverge. It prints both with a caret under the offending position and a sentence such as: leading dot is not matched by a wildcard in this dialect. This is usually enough to fix the pattern without consulting any manual.
 
-code = run(["--apply", "sample.locale"])
-raise SystemExit(code)
-```
+## Expansion and brackets
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+Curly alternatives are a shell preprocessing step, while some APIs treat them as ordinary text. The output shows the result of expansion, revealing whether you got two expressions or one strange filename. Ranges in brackets may pick up uppercase letters under some collations, a quirk that is pointed out.
 
-## Command-line options
+## Order of rules
 
-| Option | Effect |
-|---|---|
-| `--no-output` | only the exit status matters |
-| `--stop` | halt after the first failing check |
-| `--first N` | check only the first N locales |
-| `--apply` | write fixes to a new file |
-| `--from-stdin` | take input on standard input |
+Exclusion lists are evaluated top down, exceptions included. Feed the whole list through `--rules` to learn the deciding line per file, the fastest way to debug a dead `!` entry. The frequent cause is that a parent directory was excluded, so the walker never descends to reach the exception.
 
-## Checks
+## Quoting
 
-- Fallback chains decide what a user sees when a translation is missing.
-- Sorting order depends on locale, not on code point order.
-- Plural rules vary: some languages have six plural forms.
+Wrap expressions in single quotes, otherwise your shell performs the matching first. Receiving a suspicious list of files triggers a reminder.
 
-## Common questions
+## Performance
 
-**CI friendly?**
-Yes; exit status plus optional JSON.
+Directories that cannot possibly match are pruned early, so a pattern rooted at `src/` never reads `node_modules`. Traversal counts are available with `--stats`. Big numbers suggest anchoring the pattern instead of starting with `**`.
 
-**Does it touch the original locale identifiers?**
-Never. Fixes, if requested, go to a new file.
+## Process result
 
-**Why not a full framework?**
-This is meant to be dropped into a script without adding a dependency tree.
+Returns zero for hits, one for an empty result and two for syntax errors.
 
+## Scripting
 
-## Not supported
+Use `--print0` for robust piping or `--count` when the total is all you need.
 
-No automatic repair of broken locales; they are listed instead.
+## Comparing dialects
 
-## Reporting issues
+`--compare bash,gitignore` runs one pattern under both sets of rules and prints only the paths where they differ. This is the quickest way to port a list of exclusions from one tool to another without surprises.
 
-Open an issue with the smallest locale that shows the problem.
+## Capital letters
 
-## Reference
+Developer machines frequently fold case while Linux runners respect it, so identical globs give different results. Force strict matching on your own machine to catch this early.
 
-Number formatting swaps comma and period between locales. Script subtags like zh-Hant matter more than region for Chinese. Fallback chains decide what a user sees when a translation is missing. Sorting order depends on locale, not on code point order. Plural rules vary: some languages have six plural forms. BCP 47 tags use hyphens while POSIX locales use underscores.
+## Installing
 
-## Example run
-
-```
-[WARN] zafez locale=1 number formatting swaps comma and period between locales
-[OK] zafez locale=2 script subtags like zh-Hant matter more than region for Chin
-[OK] zafez locale=3 fallback chains decide what a user sees when a translation i
-[OK] zafez locale=4 sorting order depends on locale, not on code point order
-[OK] zafez locale=5 plural rules vary: some languages have six plural forms
-[OK] zafez locale=6 BCP 47 tags use hyphens while POSIX locales use underscores
-[FIXABLE] zafez locale=7 number formatting swaps comma and period between locales
-```
-
-## How it is tested
-
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
-
-## Principles
-
-Results on stdout, errors on stderr. Fails closed; options open it up. Everything is a command-line option.
-
-## Releases
-
-- 0.1.0 published as a GitHub release.
+One dependency-free file, read only throughout.
